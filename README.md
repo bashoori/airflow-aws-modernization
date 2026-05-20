@@ -1,105 +1,140 @@
-# 🛠️ Legacy Job Orchestration Modernization with Apache Airflow and AWS
+# Airflow + AWS Modernization
 
-This project demonstrates how to modernize legacy Windows-scheduled ETL scripts into robust, scalable Apache Airflow DAGs — deployed using Docker and integrated with AWS services like S3 and Redshift.
+Cloud-native ETL pipeline demonstrating production patterns for reliability, observability, and scale.
 
----
-## 📊 Architecture Overview
+## Overview
 
-![Architecture Diagram](https://github.com/bashoori/repo/blob/master/airflow-aws-modernization/airflow-WS-S3-Redshift.png)
+This project showcases how to build data pipelines that work in production: handling failures gracefully, scaling transparently, and remaining observable under pressure.
 
----
+**Key Topics**
+- Orchestration with Apache Airflow
+- Distributed processing with Apache Spark
+- AWS infrastructure (S3, EC2, containers)
+- Production patterns: idempotency, retries, monitoring
+- Containerization for reproducibility
 
-## 🚀 Features
-- Migrate `.bat`/`.py` scripts to Airflow DAGs
-- ETL pipeline with extract-transform-load steps
-- Data ingestion from public API
-- AWS S3 integration
-- Dockerized Airflow environment (webserver + scheduler)
-- Retry logic, logging, and alerting scaffolding
-- Fully documented for learning and reusability
+## Why This Matters
 
----
+A data pipeline that works once is a script. A pipeline that runs reliably 500 times—through failures, late data, schema changes—is infrastructure. This project demonstrates that distinction.
 
-## 📁 Folder Structure
+## Architecture
+
+**Airflow** orchestrates the workflow:
+- Defines DAG (Directed Acyclic Graph) of tasks
+- Handles retries, dependencies, scheduling
+- Monitors execution and logs results
+
+**Spark** processes data at scale:
+- Distributed computation across workers
+- Fault tolerance and task recovery
+- Partitioning for efficient data handling
+
+**AWS** provides cloud infrastructure:
+- S3 for data storage (raw, processed, output)
+- EC2 for Spark clusters
+- CloudWatch for monitoring and logs
+
+## Key Design Decisions
+
+### Idempotency
+Tasks are designed to produce the same result if rerun.
+- Use `overwrite` mode for writes (not `append`)
+- Prefer upsert logic (update existing, insert new)
+- Safe to retry without creating duplicates
+
+### Failure Handling
+Not all failures are equal.
+- **Transient failures** (network timeout, rate limit): retry with exponential backoff
+- **Permanent failures** (bad data, schema mismatch): alert and stop
+- **Partial failures**: individual tasks fail, pipeline continues, incomplete results are flagged
+
+### Data Quality Gates
+Bad data in = bad decisions out.
+- Validate after each transformation
+- Assert: count > 0, required columns not null, values in valid range
+- Fail fast rather than propagate errors downstream
+
+### Observability
+When a job fails at 3 AM, you need data, not intuition.
+- Structured logging (JSON format, not free text)
+- Track: task name, status, record counts, duration
+- Monitor trends: is data quality improving? Is performance degrading?
+
+## Project Structure
+
 ```
-airflow-aws-modernization/
 ├── dags/
-│   ├── legacy_to_airflow_dag.py         # Main Airflow DAG file
-│   └── utilities/
-│       └── test_redshift_connection_env.py  # Redshift connection test DAG
-├── docker/
-│   └── docker-compose.yml               # Airflow Docker deployment
-├── scripts/
-│   └── extract_transform_load.py        # Optional reusable ETL script
-├── redshift/
-│   └── create_tables.sql                # Redshift schema setup
-├── docs/
-│   └── airflow_aws_architecture.png     # Architecture diagram
-├── LICENSE                              # MIT license
-├── README.md                            # Project documentation
-├── .gitignore                           # Ignore rules for Git
-├── .env.example                         # Sample AWS credentials (not committed)
-└── .github/
-    └── workflows/
-        └── airflow-lint.yml             # GitHub Actions CI/CD linting setup
-        
-        
+│   └── etl_pipeline.py        # Main DAG definition
+├── src/
+│   ├── extract.py             # Read from source
+│   ├── transform.py           # Spark transformations
+│   ├── validate.py            # Data quality checks
+│   └── load.py                # Write to target
+├── tests/
+│   ├── test_extract.py
+│   ├── test_transform.py
+│   └── test_integration.py
+├── Dockerfile                 # Container image
+├── docker-compose.yml         # Local Airflow
+└── requirements.txt           # Python dependencies
 ```
 
-## 🧱 Tech Stack
-- Apache Airflow 2.7.1 (Dockerized)
-- Python 3.9
-- PostgreSQL (Airflow backend)
-- AWS S3 (data storage)
-- Pandas + Requests + Boto3
-- psycopg2 (for Redshift connections)  
+## Running Locally
 
----
-
-## 🔧 How to Run
-
-### 1. Clone the repository
 ```bash
-git clone https://github.com/yourusername/airflow-aws-modernization.git
-cd airflow-aws-modernization
-```
-
-### 2. Set up environment variables
-Copy the sample environment file:
-```bash
-cp .env.example .env
-```
-Add your AWS credentials to `.env`.
-
-### 3. Start Airflow with Docker Compose
-```bash
-cd docker
+# Setup
 docker-compose up -d
+docker-compose logs airflow-webserver
+
+# Access Airflow UI
+# http://localhost:8080 (admin/airflow)
+
+# Trigger a DAG run
+airflow dags trigger -e 2026-05-20 etl_pipeline
+
+# View logs
+airflow logs etl_pipeline task_extract 2026-05-20
 ```
 
-### 4. Access the Airflow UI
-Go to [http://localhost:8080](http://localhost:8080) and enable the `legacy_to_airflow_dag`.
+## Production Deployment
+
+In production (AWS):
+- Deploy Airflow on Managed Workflows for Apache Airflow (MWAA)
+- Store code in S3 + version in GitHub
+- Spark jobs run on EMR (Elastic MapReduce) clusters
+- Secrets stored in AWS Secrets Manager
+- Logs aggregated to CloudWatch
+
+## Production Patterns Demonstrated
+
+1. **Retries with backoff** — transient failures resolve themselves
+2. **Idempotent operations** — safe to rerun without side effects
+3. **Data quality validation** — assert before passing downstream
+4. **Structured logging** — searchable, aggregatable logs
+5. **Containerization** — same environment everywhere
+6. **Monitoring & alerting** — know when things break
+
+## Lessons Learned
+
+**What works:**
+- Separating orchestration (Airflow) from processing (Spark)
+- Validating data at layer boundaries
+- Structured logging from day one
+
+**What I'd do differently:**
+- Use dbt for transformations (more testable, versioned)
+- Great Expectations for data quality (time-series validation)
+- Incremental processing from the start (cheaper, faster)
+- Feature store layer for ML pipelines (pre-aggregated features)
+
+## Next Steps
+
+- Add cost monitoring (track Spark job cost per run)
+- Implement incremental processing (delta tables, partition pruning)
+- Integrate dbt for transformation versioning
+- Build data lineage tracking (source → transform → target)
+- Add dynamic DAG generation (same logic for 100 tables)
 
 ---
 
-## 🗂️ DAG Tasks Overview
-
-🔹 Main DAG: legacy_to_airflow_dag.py
-- **Extract**: Pull product data from a public API
-- **Transform**: Add derived fields (e.g., tax-calculated price)
-- **Load**: Upload CSV to AWS S3 bucket
-
-🔹 Utility DAG: test_redshift_connection_env.py
-This DAG validates that Airflow can successfully connect to an AWS Redshift cluster using credentials stored in a `.env` file.
-
-	•	Uses psycopg2 to run a simple test query
-	•	Logs success/failure with retry and timeout
-	•	Confirms Redshift connectivity before deploying full pipelines
-
----
-
-## 🧠 About the Author
-Built by **Bita Ashoori** — Data Engineer & Automation Enthusiast
-
-
-
+**The point:** This pipeline doesn't just move data—it does so reliably, observably, and at scale. That's production-grade infrastructure.
